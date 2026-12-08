@@ -1,0 +1,119 @@
+package main
+
+import (
+	"context"
+	"io"
+	"log/slog"
+	"net/http"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	api "github.com/HuskerMinion/techo5/echod/pkg/addonapi"
+)
+
+type fakeDevice struct {
+	mu      sync.Mutex
+	pages   []api.Block
+	replies []string
+	fired   []map[string]string
+	images  int
+}
+
+func (f *fakeDevice) ReplyCommand(_ context.Context, _ uint64, ok bool, text string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.replies = append(f.replies, text)
+	return nil
+}
+func (f *fakeDevice) Fire(_ context.Context, _ string, data map[string]string) error {
+	f.fired = append(f.fired, data)
+	return nil
+}
+func (f *fakeDevice) SetScene(_ context.Context, on string, root api.Block) error {
+	if err := api.ValidScene(on, root, nil); err != nil {
+		return err
+	}
+	if on == api.OnPage {
+		f.pages = append(f.pages, root)
+	}
+	return nil
+}
+func (f *fakeDevice) OpenScreen(context.Context) error { return nil }
+func (f *fakeDevice) PutImage(context.Context, string, []byte) (api.ImageBudget, error) {
+	f.images++
+	return api.ImageBudget{}, nil
+}
+func (f *fakeDevice) HoldAwake(context.Context, time.Duration) (api.Awake, error) {
+	return api.Awake{Handle: "h"}, nil
+}
+func (f *fakeDevice) RenewAwake(context.Context, string, time.Duration) (api.Awake, error) {
+	return api.Awake{Handle: "h"}, nil
+}
+func (f *fakeDevice) ReleaseAwake(context.Context, string) error { return nil }
+
+func hasImage(b api.Block) bool {
+	if b.Type == api.BlockImage {
+		return true
+	}
+	for _, c := range b.Children {
+		if hasImage(c) {
+			return true
+		}
+	}
+	return false
+}
+
+// The command is answered before the picture has loaded; once it has, the page is drawn with it.
+func TestCookAnswersBeforeThePictureLoads(t *testing.T) {
+	release := make(chan struct{})
+	loads := make(chan string, 1)
+	// The download waits until the test lets it end.
+	client := &http.Client{Transport: roundTrip(func(*http.Request) (*http.Response, error) {
+		loads <- "started"
+		<-release
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader("jpeg"))}, nil
+	})}
+	f := &fakeDevice{}
+	a := newAddon(f, slog.New(slog.NewTextHandler(io.Discard, nil)), wordsFor("de"), loader{client: client, sleep: sleepReal})
+	ctx := context.Background()
+	a.command(ctx, api.CommandEvent{Call: 1, Command: "cook", Args: map[string]any{"title": "Kakao",
+		"picture": "https://img.example/k.jpg", "step": float64(1), "steps": float64(2), "text": "Milch erhitzen"}})
+	<-loads
+	if len(f.replies) != 1 || f.replies[0] != "ok" || hasImage(f.pages[0]) {
+		t.Fatalf("replies %v, first page with a picture %v", f.replies, hasImage(f.pages[0]))
+	}
+	close(release)
+	a.picture(ctx, <-a.pictures)
+	if f.images != 1 || !hasImage(f.pages[len(f.pages)-1]) {
+		t.Errorf("images %d, last page with a picture %v", f.images, hasImage(f.pages[len(f.pages)-1]))
+	}
+}
+
+// A picture that loads after the recipe changed is not put.
+func TestAStalePictureIsDropped(t *testing.T) {
+	f := &fakeDevice{}
+	a := newAddon(f, slog.New(slog.NewTextHandler(io.Discard, nil)), wordsFor("de"), loader{})
+	a.url = "https://img.example/new.jpg"
+	a.picture(context.Background(), loaded{url: "https://img.example/old.jpg", b: []byte("jpeg")})
+	if f.images != 0 || a.hasPicture {
+		t.Errorf("a stale picture was put")
+	}
+}
+
+func TestTapsGoToHomeAssistant(t *testing.T) {
+	f := &fakeDevice{}
+	a := newAddon(f, slog.New(slog.NewTextHandler(io.Discard, nil)), wordsFor("de"), loader{})
+	ctx := context.Background()
+	a.screen(ctx, api.ScreenEvent{Event: api.EventTouch, Touch: api.TouchEvent{ID: idNext}})
+	a.screen(ctx, api.ScreenEvent{Event: api.EventChange, Change: api.ChangeEvent{ID: idServings, Value: float64(3)}})
+	a.screen(ctx, api.ScreenEvent{Event: api.EventTouch, Touch: api.TouchEvent{ID: "other"}})
+	if len(f.fired) != 2 || f.fired[0]["action"] != "next" || f.fired[1]["value"] != "3" {
+		t.Errorf("fired %v", f.fired)
+	}
+}
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }

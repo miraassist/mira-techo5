@@ -1,0 +1,26 @@
+{
+  "id": "techo5-mira",
+  "version": "0.1.0",
+  "command": ["techo5-mira"],
+  "ports": [],
+  "root": false,
+  "memory_mb": 20,
+  "drawer": false,
+  "api": 1,
+  "capabilities": ["commands", "events", "keepawake", "screen"],
+  "commands": [
+    {"name": "cook", "args": {
+      "title": {"type": "string", "max": 120, "required": true},
+      "picture": {"type": "string", "max": 1024},
+      "servings": {"type": "number"},
+      "base": {"type": "number"},
+      "step": {"type": "number", "required": true},
+      "steps": {"type": "number", "required": true},
+      "text": {"type": "string", "max": 1024},
+      "ingredients": {"type": "string", "max": 1024}
+    }},
+    {"name": "cook_end", "args": {
+      "text": {"type": "string", "max": 200}
+    }}
+  ]
+}

@@ -1,0 +1,146 @@
+package main
+
+import (
+	"fmt"
+	"strings"
+
+	api "github.com/HuskerMinion/techo5/echod/pkg/addonapi"
+)
+
+// Cooking is what the cook command says: the recipe and where the cook is in it. Mira sends all of it
+// with every change of the plan, so the page is drawn from it alone.
+type Cooking struct {
+	Title       string
+	Picture     string // an https address; empty for none
+	Servings    int    // 0 when the plan names none
+	Base        int    // the recipe's own servings
+	Step        int    // the current step, from 1; 0 once every step is done
+	Steps       int
+	Text        string // the current step's words
+	Ingredients []string
+	// End is the last words once cooking is over (cook_end): the page shows them alone.
+	End string
+}
+
+// The ids of the blocks a tap sends back.
+const (
+	idNext     = "next"
+	idBack     = "back"
+	idServings = "servings"
+	// imageName is the recipe's picture as the add-on put it on the device.
+	imageName = "recipe"
+)
+
+type words struct {
+	step, of, back, next, servings, ingredients, done string
+}
+
+func wordsFor(lang string) words {
+	if strings.HasPrefix(lang, "de") {
+		return words{step: "Schritt", of: "von", back: "Zurück", next: "Weiter", servings: "Portionen",
+			ingredients: "Zutaten", done: "Alle Schritte erledigt"}
+	}
+	return words{step: "Step", of: "of", back: "Back", next: "Next", servings: "Servings",
+		ingredients: "Ingredients", done: "Every step done"}
+}
+
+// cut keeps s within n characters, ending with an ellipsis when it was longer.
+func cut(s string, n int) string {
+	r := []rune(strings.TrimSpace(s))
+	if len(r) <= n {
+		return string(r)
+	}
+	return string(r[:n-1]) + "…"
+}
+
+func (c Cooking) position(w words) string {
+	if c.Step <= 0 {
+		return w.done
+	}
+	return fmt.Sprintf("%s %d %s %d", w.step, c.Step, w.of, c.Steps)
+}
+
+// Page is the cooking page: the step on the left with Back and Next under it, the picture, the
+// servings and the ingredients on the right. hasPicture says whether the picture was put.
+func Page(c Cooking, w words, hasPicture bool) api.Block {
+	if c.End != "" {
+		return api.Column(
+			api.Block{Type: api.BlockText, Text: cut(c.Title, 200), Size: api.SizeSmall, Bold: true, MaxLines: 2},
+			api.Block{Type: api.BlockText, Text: cut(c.End, 200), Size: api.SizeHuge, MaxLines: 3},
+		)
+	}
+	left := []api.Block{
+		{Type: api.BlockText, Text: cut(c.Title, 200), Size: api.SizeSmall, Bold: true, MaxLines: 1},
+		{Type: api.BlockText, ID: "position", Text: c.position(w), Size: api.SizeSmall, MaxLines: 1},
+	}
+	step := c.Text
+	if c.Step <= 0 {
+		step = w.done
+	}
+	left = append(left, api.Block{Type: api.BlockText, ID: "step", Text: cut(step, 1000), Size: api.SizeTitle, MaxLines: 6, Weight: 1})
+	if c.Steps > 0 {
+		done := float64(c.Steps)
+		if c.Step > 0 {
+			done = float64(c.Step - 1)
+		}
+		v := done / float64(c.Steps)
+		left = append(left, api.Block{Type: api.BlockProgress, ID: "progress", Value: &v})
+	}
+	back := api.Button(idBack, w.back, "mdi:arrow-left")
+	next := api.Button(idNext, w.next, "mdi:arrow-right")
+	spacer := api.Spacer()
+	spacer.Weight = 1
+	left = append(left, api.Row(back, spacer, next))
+
+	var right []api.Block
+	if hasPicture {
+		img := api.ImageNamed(imageName)
+		img.Fit = "cover"
+		right = append(right, img)
+	}
+	if c.Servings > 0 {
+		s := api.Stepper(idServings, w.servings, float64(c.Servings), 1, 20, 1, "")
+		s.Size = api.SizeSmall
+		right = append(right, s)
+	}
+	if len(c.Ingredients) > 0 {
+		var items []api.Block
+		for _, line := range c.Ingredients {
+			if line = strings.TrimSpace(line); line != "" {
+				items = append(items, api.Block{Type: api.BlockText, Text: cut(line, 200), Size: api.SizeSmall})
+			}
+		}
+		if len(items) > 0 {
+			right = append(right, api.Block{Type: api.BlockList, Spacing: "small", Weight: 1,
+				Sections: []api.Section{{Heading: w.ingredients, Items: items}}})
+		}
+	}
+	leftCol := api.Column(left...)
+	leftCol.Weight = 3
+	leftCol.Spacing = "small"
+	if len(right) == 0 {
+		leftCol.Weight = 0
+		return leftCol
+	}
+	rightCol := api.Column(right...)
+	rightCol.Weight = 2
+	rightCol.Spacing = "small"
+	row := api.Row(leftCol, rightCol)
+	row.Spacing = "large"
+	return row
+}
+
+// Card is the card over the clock: the recipe and the current step, for a glance from across the
+// kitchen once the page is put away.
+func Card(c Cooking, w words) api.Block {
+	line := c.position(w)
+	if c.End != "" {
+		line = c.End
+	} else if c.Step > 0 && c.Text != "" {
+		line += ": " + c.Text
+	}
+	return api.Column(
+		api.Block{Type: api.BlockText, Text: cut(c.Title, 100), Size: api.SizeSmall, Bold: true, MaxLines: 1},
+		api.Block{Type: api.BlockText, Text: cut(line, 190), MaxLines: 2},
+	)
+}
