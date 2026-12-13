@@ -106,7 +106,9 @@ func Page(c Cooking, w words, hasPicture bool) api.Block {
 	if c.Servings > 0 {
 		s := api.Stepper(idServings, w.servings, float64(c.Servings), 1, 20, 1, "")
 		s.Size = api.SizeSmall
-		right = append(right, s)
+		// At its own width, the room after it left free: the device's × sits at the right end of this
+		// line.
+		right = append(right, api.Row(s, spacer()))
 	}
 	if hasPicture {
 		img := api.ImageNamed(imageName)
