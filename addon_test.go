@@ -18,6 +18,7 @@ type fakeDevice struct {
 	pages   []api.Block
 	replies []string
 	fired   []map[string]string
+	names   []string
 	images  int
 	closed  int
 	cleared int
@@ -29,8 +30,9 @@ func (f *fakeDevice) ReplyCommand(_ context.Context, _ uint64, ok bool, text str
 	f.replies = append(f.replies, text)
 	return nil
 }
-func (f *fakeDevice) Fire(_ context.Context, _ string, data map[string]string) error {
+func (f *fakeDevice) Fire(_ context.Context, name string, data map[string]string) error {
 	f.fired = append(f.fired, data)
+	f.names = append(f.names, name)
 	return nil
 }
 func (f *fakeDevice) SetScene(_ context.Context, on string, root api.Block) error {
@@ -167,5 +169,15 @@ func TestCookingAgainKeepsThePage(t *testing.T) {
 	}
 	if a.gone != nil {
 		t.Errorf("the wait after the end still runs after a new cook")
+	}
+}
+
+// Connected, the add-on tells Home Assistant it is ready.
+func TestReadyGoesToHomeAssistant(t *testing.T) {
+	f := &fakeDevice{}
+	a := newAddon(f, slog.New(slog.NewTextHandler(io.Discard, nil)), wordsFor("de"), loader{})
+	a.ready(context.Background())
+	if len(f.fired) != 1 || f.names[0] != "ready" || len(f.fired[0]) != 0 {
+		t.Errorf("fired %v %v", f.names, f.fired)
 	}
 }

@@ -28,7 +28,7 @@ Mira talks to the add-on through Home Assistant, never directly:
 | Way | What |
 |---|---|
 | Mira → add-on | the action `esphome.<device>_addon_command` with `addon: techo5-mira`: `cook` (title, picture, servings, the recipe's servings, the step, the number of steps, the step's words, the ingredients), sent after every change of the recipe's plan, and `cook_end` (the last words) |
-| add-on → Mira | the event `esphome.techo5_addon` with `addon: techo5-mira`, `name: tap`, `action: next`, `end`, `back` or `servings` (with `value`) |
+| add-on → Mira | the event `esphome.techo5_addon` with `addon: techo5-mira`, `name: tap`, `action: next`, `end`, `back` or `servings` (with `value`); `name: ready` once it is connected, so Mira sends a running cooking again |
 
 ## What it does on the device
 

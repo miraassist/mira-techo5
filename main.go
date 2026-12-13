@@ -63,6 +63,7 @@ func run(ctx context.Context, log *slog.Logger) error {
 	log.Info("connected", "device", w.Family, "version", w.Version, "language", w.Language)
 	a := newAddon(c, log, wordsFor(w.Language), loader{client: http.DefaultClient, sleep: sleepReal})
 	screen := c.WatchScreen()
+	a.ready(ctx)
 	for {
 		select {
 		case <-ctx.Done():
@@ -292,6 +293,17 @@ func (a *addon) release(ctx context.Context) {
 		a.log.Info("letting the screen go", "err", err)
 	}
 	a.awake = ""
+}
+
+// ready tells Mira that the add-on is connected and shows nothing, so a running cooking is sent again
+// (Mira's spec, decision 12). Refused (Home Assistant not reached yet, as while the device boots), it is
+// only written: the next change of the plan brings the page back.
+func (a *addon) ready(ctx context.Context) {
+	if err := a.c.Fire(ctx, "ready", map[string]string{}); err != nil {
+		a.log.Warn("could not tell Home Assistant that the add-on is ready; the page comes with the next step", "err", err)
+		return
+	}
+	a.log.Info("ready passed on")
 }
 
 // screen passes a tap on Back, End, Next or the servings on to Home Assistant as an event.
