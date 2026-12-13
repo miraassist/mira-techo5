@@ -61,8 +61,8 @@ func (c Cooking) position(w words) string {
 	return fmt.Sprintf("%s %d %s %d", w.step, c.Step, w.of, c.Steps)
 }
 
-// Page is the cooking page: the step on the left with Back and Next under it, the picture, the
-// servings and the ingredients on the right. hasPicture says whether the picture was put.
+// Page is the cooking page: the step on the left with Back, End and Next at the bottom, the servings,
+// the ingredients and the picture on the right. hasPicture says whether the picture was put.
 func Page(c Cooking, w words, hasPicture bool) api.Block {
 	if c.End != "" {
 		return api.Column(
@@ -110,11 +110,6 @@ func Page(c Cooking, w words, hasPicture bool) api.Block {
 		// line.
 		right = append(right, api.Row(s, spacer()))
 	}
-	if hasPicture {
-		img := api.ImageNamed(imageName)
-		img.Fit = "cover"
-		right = append(right, img)
-	}
 	if len(c.Ingredients) > 0 {
 		var items []api.Block
 		for _, line := range c.Ingredients {
@@ -126,6 +121,14 @@ func Page(c Cooking, w words, hasPicture bool) api.Block {
 			right = append(right, api.Block{Type: api.BlockList, Spacing: "small", Weight: 1,
 				Sections: []api.Section{{Heading: w.ingredients, Items: items}}})
 		}
+	}
+	if hasPicture {
+		// Under the ingredients, in the room left: as much of it as a larger screen (a Show 8) has. A list
+		// in a column always shares by weight (1), so the picture shares the room with it equally.
+		img := api.ImageNamed(imageName)
+		img.Fit = "contain"
+		img.Weight = 1
+		right = append(right, img)
 	}
 	leftCol := api.Column(left...)
 	leftCol.Weight = 3
@@ -139,7 +142,11 @@ func Page(c Cooking, w words, hasPicture bool) api.Block {
 	rightCol.Spacing = "small"
 	row := api.Row(leftCol, rightCol)
 	row.Spacing = "large"
-	return row
+	// The device gives the whole height only to a column at the root; a row there is as tall as its
+	// words and hung at the top of a larger screen. In a column with a weight it takes the whole height,
+	// and the step (its weight) takes the room above Back, End and Next, which sit at the bottom edge.
+	row.Weight = 1
+	return api.Column(row)
 }
 
 // Card is the card over the clock: the recipe and the current step, for a glance from across the

@@ -77,6 +77,24 @@ func TestPageSaysTheStep(t *testing.T) {
 	}
 }
 
+// The page takes the whole height of a larger screen: a column at the root holding the row with a
+// weight; the step takes the room above the buttons, and the picture comes under the ingredients,
+// sharing the room left (decision 13 of Mira's spec).
+func TestPageFillsTheScreen(t *testing.T) {
+	p := Page(sample(), wordsFor("de"), true)
+	if p.Type != api.BlockColumn || len(p.Children) != 1 || p.Children[0].Type != api.BlockRow || p.Children[0].Weight != 1 {
+		t.Fatalf("root = %s with %d children", p.Type, len(p.Children))
+	}
+	if b, _ := find(p, "step"); b.Weight != 1 {
+		t.Errorf("step weight = %v", b.Weight)
+	}
+	right := p.Children[0].Children[1].Children
+	last := right[len(right)-1]
+	if last.Type != api.BlockImage || last.Weight != 1 || last.Fit != "contain" || right[len(right)-2].Type != api.BlockList {
+		t.Errorf("right column ends with %s (weight %v, fit %q) after %s", last.Type, last.Weight, last.Fit, right[len(right)-2].Type)
+	}
+}
+
 func TestCookingOfArgs(t *testing.T) {
 	c := cookingOf(map[string]any{"title": "Kakao", "step": float64(2), "steps": float64(5), "servings": float64(3),
 		"ingredients": "500 ml Milch\n2 EL Kakao\n"})
