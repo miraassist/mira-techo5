@@ -102,3 +102,21 @@ func TestCookingOfArgs(t *testing.T) {
 		t.Errorf("cookingOf = %+v", c)
 	}
 }
+
+// The hourglass patched onto a tapped button lands on that button and no other (Mira's spec, decision
+// 16): the device replaces the block with the button's id.
+func TestTheHourglassLandsOnTheTappedButton(t *testing.T) {
+	for _, id := range []string{idBack, idEnd, idNext} {
+		p := Page(sample(), wordsFor("de"), true)
+		out, found, err := p.Patched(id, api.Button(id, "", iconWaiting))
+		if err != nil || !found {
+			t.Fatalf("%s: found %v, %v", id, found, err)
+		}
+		for _, other := range []string{idBack, idEnd, idNext} {
+			b, _ := find(out, other)
+			if waiting := b.Icon == iconWaiting; waiting != (other == id) {
+				t.Errorf("tapped %s: %s has %q", id, other, b.Icon)
+			}
+		}
+	}
+}
