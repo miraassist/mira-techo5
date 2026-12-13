@@ -33,15 +33,15 @@ const (
 )
 
 type words struct {
-	step, of, back, next, end, servings, ingredients, done string
+	step, of, servings, ingredients, done string
 }
 
 func wordsFor(lang string) words {
 	if strings.HasPrefix(lang, "de") {
-		return words{step: "Schritt", of: "von", back: "Zurück", next: "Weiter", end: "Beenden", servings: "Portionen",
+		return words{step: "Schritt", of: "von", servings: "Portionen",
 			ingredients: "Zutaten", done: "Alle Schritte erledigt"}
 	}
-	return words{step: "Step", of: "of", back: "Back", next: "Next", end: "End", servings: "Servings",
+	return words{step: "Step", of: "of", servings: "Servings",
 		ingredients: "Ingredients", done: "Every step done"}
 }
 
@@ -87,9 +87,10 @@ func Page(c Cooking, w words, hasPicture bool) api.Block {
 		v := done / float64(c.Steps)
 		left = append(left, api.Block{Type: api.BlockProgress, ID: "progress", Value: &v})
 	}
-	back := api.Button(idBack, w.back, "mdi:arrow-left")
-	next := api.Button(idNext, w.next, "mdi:arrow-right")
-	end := api.Button(idEnd, w.end, "mdi:close")
+	// Icons only: three labels beside the picture do not fit a Show 5 and were cut to "…".
+	back := api.Button(idBack, "", "mdi:chevron-left")
+	next := api.Button(idNext, "", "mdi:chevron-right")
+	end := api.Button(idEnd, "", "mdi:close")
 	spacer := func() api.Block {
 		s := api.Spacer()
 		s.Weight = 1

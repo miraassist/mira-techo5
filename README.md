@@ -3,7 +3,7 @@
 A [TECHO5](https://github.com/HuskerMinion/techo5) add-on for [Mira](https://github.com/miraassist/mira),
 the voice assistant for Home Assistant. While Mira cooks with you, the kitchen's Echo Show shows the
 recipe: the current step in large letters, how far along you are, the servings and the ingredients, with
-**Back**, **End** and **Next** to tap. A tap does what the words would do: tapping **Next** is saying
+**Back** (‹), **End** (×) and **Next** (›) to tap. A tap does what the words would do: tapping **Next** is saying
 "next" to that device, **End** is saying "stop cooking", and Mira answers there. When the page is put
 away, a card over the clock keeps the step in view. When cooking ends, the last words stay for 10
 seconds; then the page is put away and the card is gone.

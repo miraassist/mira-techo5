@@ -64,8 +64,10 @@ func TestPageSaysTheStep(t *testing.T) {
 			t.Errorf("no %s on the page", id)
 		}
 	}
-	if b, _ := find(p, idEnd); b.Label != "Beenden" {
-		t.Errorf("End = %q", b.Label)
+	for id, icon := range map[string]string{idBack: "mdi:chevron-left", idEnd: "mdi:close", idNext: "mdi:chevron-right"} {
+		if b, _ := find(p, id); b.Label != "" || b.Icon != icon {
+			t.Errorf("%s = %q %q, want only the icon %s", id, b.Label, b.Icon, icon)
+		}
 	}
 	if b, _ := find(p, idServings); b.Value == nil || *b.Value != 2 {
 		t.Errorf("servings = %v", b.Value)
