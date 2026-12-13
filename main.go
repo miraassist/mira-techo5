@@ -49,6 +49,8 @@ type device interface {
 	HoldAwake(ctx context.Context, d time.Duration) (api.Awake, error)
 	RenewAwake(ctx context.Context, handle string, d time.Duration) (api.Awake, error)
 	ReleaseAwake(ctx context.Context, handle string) error
+	CloseScreen(ctx context.Context) error
+	ClearCard(ctx context.Context) error
 }
 
 func run(ctx context.Context, log *slog.Logger) error {
@@ -81,6 +83,8 @@ func run(ctx context.Context, log *slog.Logger) error {
 			a.screen(ctx, ev)
 		case p := <-a.pictures:
 			a.picture(ctx, p)
+		case <-a.gone:
+			a.goAway(ctx)
 		}
 	}
 }
@@ -106,10 +110,17 @@ type addon struct {
 	cancelLoad context.CancelFunc
 	pictures   chan loaded
 	awake      string // the keep-awake handle while cooking
+
+	// after starts the wait after the end (time.After; a test's own channel in tests); gone is that
+	// wait while it runs, nil otherwise.
+	after func(time.Duration) <-chan time.Time
+	gone  <-chan time.Time
 }
 
 func newAddon(c device, log *slog.Logger, w words, ld loader) *addon {
-	a := &addon{c: c, log: log, w: w, ld: ld, pictures: make(chan loaded, 1)}
+	a := &addon{c: c, log: log, w: w, ld: ld, pictures: make(chan loaded, 1),
+		after: time.After} // real time: how long the last words stay, no signal says they were read
+
 	a.ld.tried = func(url string, try int, err error, wait time.Duration) {
 		log.Info("the recipe's picture did not load; trying again", "url", url, "try", try, "err", err, "wait", wait)
 	}
@@ -183,6 +194,7 @@ func (a *addon) cook(ctx context.Context, c Cooking) error {
 		}
 	}
 	a.cur = c
+	a.gone = nil // cooking again: the page and the card stay
 	if err := a.c.SetScene(ctx, api.OnPage, Page(c, a.w, a.hasPicture)); err != nil {
 		return fmt.Errorf("the page: %w", err)
 	}
@@ -218,8 +230,12 @@ func (a *addon) picture(ctx context.Context, p loaded) {
 	}
 }
 
-// end shows the last words and lets the screen sleep again. The page stays until the owner puts it
-// away or it is left untouched; the card says the words until the next cooking.
+// endShown is how long the last words stay before the page and the card go away (Mira's spec,
+// decision 9).
+const endShown = 10 * time.Second
+
+// end shows the last words and lets the screen sleep again; after endShown, goAway puts the page away
+// and takes the card from over the clock, unless cooking starts again before.
 func (a *addon) end(ctx context.Context, text string) error {
 	if text == "" {
 		text = "✓"
@@ -232,7 +248,23 @@ func (a *addon) end(ctx context.Context, text string) error {
 		return fmt.Errorf("the card: %w", err)
 	}
 	a.release(ctx)
+	a.gone = a.after(endShown)
 	return nil
+}
+
+// goAway puts the page away and takes the card from over the clock, once the last words have been up
+// for endShown. A call the device refuses is written; nothing else is tried, and the owner can still
+// put either away by hand.
+func (a *addon) goAway(ctx context.Context) {
+	a.gone = nil
+	if err := a.c.CloseScreen(ctx); err != nil {
+		a.log.Warn("could not put the page away after the end; it stays until put away by hand", "err", err)
+	}
+	if err := a.c.ClearCard(ctx); err != nil {
+		a.log.Warn("could not take the card away after the end; it stays until swiped away", "err", err)
+	}
+	a.cur = Cooking{}
+	a.log.Info("the end went away: page put away, card taken")
 }
 
 const awakeFor = 30 * time.Minute
@@ -262,11 +294,11 @@ func (a *addon) release(ctx context.Context) {
 	a.awake = ""
 }
 
-// screen passes a tap on Back, Next or the servings on to Home Assistant as an event.
+// screen passes a tap on Back, End, Next or the servings on to Home Assistant as an event.
 func (a *addon) screen(ctx context.Context, ev api.ScreenEvent) {
 	data := map[string]string{}
 	switch {
-	case ev.Event == api.EventTouch && (ev.Touch.ID == idNext || ev.Touch.ID == idBack):
+	case ev.Event == api.EventTouch && (ev.Touch.ID == idNext || ev.Touch.ID == idBack || ev.Touch.ID == idEnd):
 		data["action"] = ev.Touch.ID
 	case ev.Event == api.EventChange && ev.Change.ID == idServings:
 		n, ok := ev.Change.Number()

@@ -59,10 +59,13 @@ func TestPageSaysTheStep(t *testing.T) {
 	if b, _ := find(p, "step"); b.Text != "Den Teig 10 Minuten quellen lassen." {
 		t.Errorf("step = %q", b.Text)
 	}
-	for _, id := range []string{idNext, idBack, idServings} {
+	for _, id := range []string{idNext, idEnd, idBack, idServings} {
 		if _, ok := find(p, id); !ok {
 			t.Errorf("no %s on the page", id)
 		}
+	}
+	if b, _ := find(p, idEnd); b.Label != "Beenden" {
+		t.Errorf("End = %q", b.Label)
 	}
 	if b, _ := find(p, idServings); b.Value == nil || *b.Value != 2 {
 		t.Errorf("servings = %v", b.Value)

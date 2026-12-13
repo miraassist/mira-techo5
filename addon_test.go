@@ -19,6 +19,8 @@ type fakeDevice struct {
 	replies []string
 	fired   []map[string]string
 	images  int
+	closed  int
+	cleared int
 }
 
 func (f *fakeDevice) ReplyCommand(_ context.Context, _ uint64, ok bool, text string) error {
@@ -52,6 +54,8 @@ func (f *fakeDevice) RenewAwake(context.Context, string, time.Duration) (api.Awa
 	return api.Awake{Handle: "h"}, nil
 }
 func (f *fakeDevice) ReleaseAwake(context.Context, string) error { return nil }
+func (f *fakeDevice) CloseScreen(context.Context) error          { f.closed++; return nil }
+func (f *fakeDevice) ClearCard(context.Context) error            { f.cleared++; return nil }
 
 func hasImage(b api.Block) bool {
 	if b.Type == api.BlockImage {
@@ -108,8 +112,9 @@ func TestTapsGoToHomeAssistant(t *testing.T) {
 	ctx := context.Background()
 	a.screen(ctx, api.ScreenEvent{Event: api.EventTouch, Touch: api.TouchEvent{ID: idNext}})
 	a.screen(ctx, api.ScreenEvent{Event: api.EventChange, Change: api.ChangeEvent{ID: idServings, Value: float64(3)}})
+	a.screen(ctx, api.ScreenEvent{Event: api.EventTouch, Touch: api.TouchEvent{ID: idEnd}})
 	a.screen(ctx, api.ScreenEvent{Event: api.EventTouch, Touch: api.TouchEvent{ID: "other"}})
-	if len(f.fired) != 2 || f.fired[0]["action"] != "next" || f.fired[1]["value"] != "3" {
+	if len(f.fired) != 3 || f.fired[0]["action"] != "next" || f.fired[1]["value"] != "3" || f.fired[2]["action"] != "end" {
 		t.Errorf("fired %v", f.fired)
 	}
 }
@@ -117,3 +122,50 @@ func TestTapsGoToHomeAssistant(t *testing.T) {
 type roundTrip func(*http.Request) (*http.Response, error)
 
 func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// endAddon is an add-on whose wait after the end is a channel the test fires, and the waits asked for.
+func endAddon(f *fakeDevice) (*addon, chan time.Time, *[]time.Duration) {
+	a := newAddon(f, slog.New(slog.NewTextHandler(io.Discard, nil)), wordsFor("de"), loader{})
+	fire := make(chan time.Time, 1)
+	var asked []time.Duration
+	a.after = func(d time.Duration) <-chan time.Time { asked = append(asked, d); return fire }
+	return a, fire, &asked
+}
+
+// The last words stay for 10 seconds; then the page is put away and the card taken.
+func TestTheEndGoesAway(t *testing.T) {
+	f := &fakeDevice{}
+	a, fire, asked := endAddon(f)
+	ctx := context.Background()
+	if err := a.cook(ctx, Cooking{Title: "Pfannkuchen", Step: 1, Steps: 3, Text: "Mehl"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.end(ctx, "Kochen beendet"); err != nil {
+		t.Fatal(err)
+	}
+	if len(*asked) != 1 || (*asked)[0] != 10*time.Second || f.closed != 0 || f.cleared != 0 {
+		t.Fatalf("after the end: waits %v, closed %d, cleared %d", *asked, f.closed, f.cleared)
+	}
+	fire <- time.Time{}
+	<-a.gone
+	a.goAway(ctx)
+	if f.closed != 1 || f.cleared != 1 || a.gone != nil {
+		t.Errorf("after the wait: closed %d, cleared %d, waiting %v", f.closed, f.cleared, a.gone != nil)
+	}
+}
+
+// Cooking again within the 10 seconds keeps the page and the card.
+func TestCookingAgainKeepsThePage(t *testing.T) {
+	f := &fakeDevice{}
+	a, _, _ := endAddon(f)
+	ctx := context.Background()
+	if err := a.end(ctx, "Kochen beendet"); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.cook(ctx, Cooking{Title: "Waffeln", Step: 1, Steps: 2, Text: "Teig"}); err != nil {
+		t.Fatal(err)
+	}
+	if a.gone != nil {
+		t.Errorf("the wait after the end still runs after a new cook")
+	}
+}

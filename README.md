@@ -3,9 +3,10 @@
 A [TECHO5](https://github.com/HuskerMinion/techo5) add-on for [Mira](https://github.com/miraassist/mira),
 the voice assistant for Home Assistant. While Mira cooks with you, the kitchen's Echo Show shows the
 recipe: the current step in large letters, how far along you are, the servings and the ingredients, with
-**Back** and **Next** to tap. A tap does what the words would do: tapping **Next** is saying "next" to
-that device, and Mira answers there. When the page is put away, a card over the clock keeps the step in
-view.
+**Back**, **End** and **Next** to tap. A tap does what the words would do: tapping **Next** is saying
+"next" to that device, **End** is saying "stop cooking", and Mira answers there. When the page is put
+away, a card over the clock keeps the step in view. When cooking ends, the last words stay for 10
+seconds; then the page is put away and the card is gone.
 
 The page belongs to Mira's cooking: it comes up when Mira starts or moves on in a recipe, and has no tile
 in the Add-ons tab of its own.
@@ -27,12 +28,13 @@ Mira talks to the add-on through Home Assistant, never directly:
 | Way | What |
 |---|---|
 | Mira → add-on | the action `esphome.<device>_addon_command` with `addon: techo5-mira`: `cook` (title, picture, servings, the recipe's servings, the step, the number of steps, the step's words, the ingredients), sent after every change of the recipe's plan, and `cook_end` (the last words) |
-| add-on → Mira | the event `esphome.techo5_addon` with `addon: techo5-mira`, `name: tap`, `action: next`, `back` or `servings` (with `value`) |
+| add-on → Mira | the event `esphome.techo5_addon` with `addon: techo5-mira`, `name: tap`, `action: next`, `end`, `back` or `servings` (with `value`) |
 
 ## What it does on the device
 
 - Draws its page and its card through TECHO5's add-on API; keeps the screen awake for 30 minutes from
-  each step and lets it sleep when cooking ends.
+  each step and lets it sleep when cooking ends; 10 seconds after the end it puts the page away and
+  takes the card from over the clock.
 - Downloads the recipe's picture (https only, at most 256 KB, 10 s a try; a lost connection, a timeout,
   a 429 or a 5xx is tried again up to three times in all) and keeps it in memory only.
 - Reads nothing else: no microphone, no files, no Home Assistant entities. Listens on no port. Writes

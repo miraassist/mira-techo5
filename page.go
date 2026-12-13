@@ -26,21 +26,22 @@ type Cooking struct {
 const (
 	idNext     = "next"
 	idBack     = "back"
+	idEnd      = "end"
 	idServings = "servings"
 	// imageName is the recipe's picture as the add-on put it on the device.
 	imageName = "recipe"
 )
 
 type words struct {
-	step, of, back, next, servings, ingredients, done string
+	step, of, back, next, end, servings, ingredients, done string
 }
 
 func wordsFor(lang string) words {
 	if strings.HasPrefix(lang, "de") {
-		return words{step: "Schritt", of: "von", back: "Zurück", next: "Weiter", servings: "Portionen",
+		return words{step: "Schritt", of: "von", back: "Zurück", next: "Weiter", end: "Beenden", servings: "Portionen",
 			ingredients: "Zutaten", done: "Alle Schritte erledigt"}
 	}
-	return words{step: "Step", of: "of", back: "Back", next: "Next", servings: "Servings",
+	return words{step: "Step", of: "of", back: "Back", next: "Next", end: "End", servings: "Servings",
 		ingredients: "Ingredients", done: "Every step done"}
 }
 
@@ -88,9 +89,13 @@ func Page(c Cooking, w words, hasPicture bool) api.Block {
 	}
 	back := api.Button(idBack, w.back, "mdi:arrow-left")
 	next := api.Button(idNext, w.next, "mdi:arrow-right")
-	spacer := api.Spacer()
-	spacer.Weight = 1
-	left = append(left, api.Row(back, spacer, next))
+	end := api.Button(idEnd, w.end, "mdi:close")
+	spacer := func() api.Block {
+		s := api.Spacer()
+		s.Weight = 1
+		return s
+	}
+	left = append(left, api.Row(back, spacer(), end, spacer(), next))
 
 	var right []api.Block
 	if hasPicture {
