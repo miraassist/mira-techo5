@@ -51,6 +51,8 @@ type device interface {
 	ReleaseAwake(ctx context.Context, handle string) error
 	CloseScreen(ctx context.Context) error
 	ClearCard(ctx context.Context) error
+	PatchScene(ctx context.Context, on, id string, with api.Block) error
+	PlaySound(ctx context.Context, name string) error
 }
 
 func run(ctx context.Context, log *slog.Logger) error {
@@ -86,6 +88,8 @@ func run(ctx context.Context, log *slog.Logger) error {
 			a.picture(ctx, p)
 		case <-a.gone:
 			a.goAway(ctx)
+		case <-a.held:
+			a.unhold(ctx)
 		}
 	}
 }
@@ -116,11 +120,14 @@ type addon struct {
 	// wait while it runs, nil otherwise.
 	after func(time.Duration) <-chan time.Time
 	gone  <-chan time.Time
+	// held is the safety net while a tap waits for Mira's answer (Mira's spec, decision 16): taps are
+	// not taken until the next cook or cook_end, or until it fires; nil while taps are taken.
+	held <-chan time.Time
 }
 
 func newAddon(c device, log *slog.Logger, w words, ld loader) *addon {
 	a := &addon{c: c, log: log, w: w, ld: ld, pictures: make(chan loaded, 1),
-		after: time.After} // real time: how long the last words stay, no signal says they were read
+		after: time.After} // real time: how long the last words stay, no signal says they were read; and the tap's safety net, no signal says no answer will come
 
 	a.ld.tried = func(url string, try int, err error, wait time.Duration) {
 		log.Info("the recipe's picture did not load; trying again", "url", url, "try", try, "err", err, "wait", wait)
@@ -196,6 +203,7 @@ func (a *addon) cook(ctx context.Context, c Cooking) error {
 	}
 	a.cur = c
 	a.gone = nil // cooking again: the page and the card stay
+	a.held = nil // Mira answered: the page is drawn anew, taps are taken again
 	if err := a.c.SetScene(ctx, api.OnPage, Page(c, a.w, a.hasPicture)); err != nil {
 		return fmt.Errorf("the page: %w", err)
 	}
@@ -242,6 +250,7 @@ func (a *addon) end(ctx context.Context, text string) error {
 		text = "✓"
 	}
 	a.cur.End = text
+	a.held = nil
 	if err := a.c.SetScene(ctx, api.OnPage, Page(a.cur, a.w, a.hasPicture)); err != nil {
 		return fmt.Errorf("the page: %w", err)
 	}
@@ -306,12 +315,20 @@ func (a *addon) ready(ctx context.Context) {
 	a.log.Info("ready passed on")
 }
 
-// screen passes a tap on Back, End, Next or the servings on to Home Assistant as an event.
+// heldAtMost is how long a tap waits for Mira's answer before taps are taken again: the safety net
+// when Mira is not running or the tap was lost (Mira's spec, decision 16).
+const heldAtMost = 30 * time.Second
+
+// screen passes a tap on Back, End, Next or the servings on to Home Assistant as an event. The tap is
+// answered at once (Mira's spec, decision 16): an hourglass on the tapped button, the device's tick,
+// and no further tap until Mira draws the page anew.
 func (a *addon) screen(ctx context.Context, ev api.ScreenEvent) {
 	data := map[string]string{}
+	button := ""
 	switch {
 	case ev.Event == api.EventTouch && (ev.Touch.ID == idNext || ev.Touch.ID == idBack || ev.Touch.ID == idEnd):
 		data["action"] = ev.Touch.ID
+		button = ev.Touch.ID
 	case ev.Event == api.EventChange && ev.Change.ID == idServings:
 		n, ok := ev.Change.Number()
 		if !ok {
@@ -322,9 +339,38 @@ func (a *addon) screen(ctx context.Context, ev api.ScreenEvent) {
 	default:
 		return
 	}
+	if a.held != nil {
+		a.log.Info("a tap while the last one waits for Mira's answer; it is not passed on", "tap", data)
+		return
+	}
+	a.held = a.after(heldAtMost)
+	if button != "" {
+		if err := a.c.PatchScene(ctx, api.OnPage, button, api.Button(button, "", iconWaiting)); err != nil {
+			a.log.Warn("could not put the hourglass on the tapped button", "button", button, "err", err)
+		}
+	}
+	if err := a.c.PlaySound(ctx, "tick"); err != nil {
+		// busy in quiet hours, rate_limited faster than one a second: the hourglass shows anyway.
+		a.log.Info("the tap's tick was not played", "err", err)
+	}
 	if err := a.c.Fire(ctx, "tap", data); err != nil {
-		a.log.Warn("could not pass a tap on to Home Assistant; it is lost", "tap", data, "err", err)
+		a.log.Warn("could not pass a tap on to Home Assistant; it is lost, taps are taken again", "tap", data, "err", err)
+		a.unheld(ctx)
 		return
 	}
 	a.log.Info("tap passed on", "tap", data)
+}
+
+// unhold takes taps again when Mira did not answer a tap within heldAtMost.
+func (a *addon) unhold(ctx context.Context) {
+	a.log.Warn("no answer from Mira to the tap; taps are taken again", "waited", heldAtMost)
+	a.unheld(ctx)
+}
+
+// unheld takes taps again and draws the page without the hourglass.
+func (a *addon) unheld(ctx context.Context) {
+	a.held = nil
+	if err := a.c.SetScene(ctx, api.OnPage, Page(a.cur, a.w, a.hasPicture)); err != nil {
+		a.log.Warn("could not draw the page without the hourglass", "err", err)
+	}
 }

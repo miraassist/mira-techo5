@@ -7,7 +7,7 @@
   "memory_mb": 20,
   "drawer": false,
   "api": 1,
-  "capabilities": ["commands", "events", "keepawake", "screen", "screen.full"],
+  "capabilities": ["commands", "events", "keepawake", "screen", "screen.full", "sound"],
   "commands": [
     {"name": "cook", "args": {
       "title": {"type": "string", "max": 120, "required": true},

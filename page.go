@@ -24,10 +24,12 @@ type Cooking struct {
 
 // The ids of the blocks a tap sends back.
 const (
-	idNext     = "next"
-	idBack     = "back"
-	idEnd      = "end"
-	idServings = "servings"
+	idNext = "next"
+	idBack = "back"
+	idEnd  = "end"
+	// iconWaiting is on a tapped button until Mira answers (Mira's spec, decision 16).
+	iconWaiting = "mdi:timer-sand"
+	idServings  = "servings"
 	// imageName is the recipe's picture as the add-on put it on the device.
 	imageName = "recipe"
 )
