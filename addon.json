@@ -1,6 +1,6 @@
 {
   "id": "techo5-mira",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "command": ["techo5-mira"],
   "ports": [],
   "root": false,
