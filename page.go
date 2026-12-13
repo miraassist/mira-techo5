@@ -66,12 +66,14 @@ func (c Cooking) position(w words) string {
 func Page(c Cooking, w words, hasPicture bool) api.Block {
 	if c.End != "" {
 		return api.Column(
-			api.Block{Type: api.BlockText, Text: cut(c.Title, 200), Size: api.SizeSmall, Bold: true, MaxLines: 2},
+			api.Block{Type: api.BlockText, Text: cut(c.Title, 200), Size: api.SizeBody, Bold: true, MaxLines: 2},
 			api.Block{Type: api.BlockText, Text: cut(c.End, 200), Size: api.SizeHuge, MaxLines: 3},
 		)
 	}
 	left := []api.Block{
-		{Type: api.BlockText, Text: cut(c.Title, 200), Size: api.SizeSmall, Bold: true, MaxLines: 1},
+		// The page is on the whole screen (screen.full): the recipe's name is its title line, in place of
+		// a name bar that only said "Mira".
+		{Type: api.BlockText, Text: cut(c.Title, 200), Size: api.SizeBody, Bold: true, MaxLines: 2},
 		{Type: api.BlockText, ID: "position", Text: c.position(w), Size: api.SizeSmall, MaxLines: 1},
 	}
 	step := c.Text
@@ -90,7 +92,7 @@ func Page(c Cooking, w words, hasPicture bool) api.Block {
 	// Icons only: three labels beside the picture do not fit a Show 5 and were cut to "…".
 	back := api.Button(idBack, "", "mdi:chevron-left")
 	next := api.Button(idNext, "", "mdi:chevron-right")
-	end := api.Button(idEnd, "", "mdi:close")
+	end := api.Button(idEnd, "", "mdi:stop")
 	spacer := func() api.Block {
 		s := api.Spacer()
 		s.Weight = 1
@@ -98,16 +100,18 @@ func Page(c Cooking, w words, hasPicture bool) api.Block {
 	}
 	left = append(left, api.Row(back, spacer(), end, spacer(), next))
 
+	// The servings come first, the picture under them: on the whole screen the device draws its × in the
+	// top right corner, over whatever is there.
 	var right []api.Block
-	if hasPicture {
-		img := api.ImageNamed(imageName)
-		img.Fit = "cover"
-		right = append(right, img)
-	}
 	if c.Servings > 0 {
 		s := api.Stepper(idServings, w.servings, float64(c.Servings), 1, 20, 1, "")
 		s.Size = api.SizeSmall
 		right = append(right, s)
+	}
+	if hasPicture {
+		img := api.ImageNamed(imageName)
+		img.Fit = "cover"
+		right = append(right, img)
 	}
 	if len(c.Ingredients) > 0 {
 		var items []api.Block

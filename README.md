@@ -3,7 +3,7 @@
 A [TECHO5](https://github.com/HuskerMinion/techo5) add-on for [Mira](https://github.com/miraassist/mira),
 the voice assistant for Home Assistant. While Mira cooks with you, the kitchen's Echo Show shows the
 recipe: the current step in large letters, how far along you are, the servings and the ingredients, with
-**Back** (‹), **End** (×) and **Next** (›) to tap. A tap does what the words would do: tapping **Next** is saying
+**Back** (‹), **End** (■) and **Next** (›) to tap. A tap does what the words would do: tapping **Next** is saying
 "next" to that device, **End** is saying "stop cooking", and Mira answers there. When the page is put
 away, a card over the clock keeps the step in view. When cooking ends, the last words stay for 10
 seconds; then the page is put away and the card is gone.
@@ -32,7 +32,8 @@ Mira talks to the add-on through Home Assistant, never directly:
 
 ## What it does on the device
 
-- Draws its page and its card through TECHO5's add-on API; keeps the screen awake for 30 minutes from
+- Draws its page on the whole screen (`screen.full`: the recipe's name is its title, in place of a
+  name bar) and its card through TECHO5's add-on API; keeps the screen awake for 30 minutes from
   each step and lets it sleep when cooking ends; 10 seconds after the end it puts the page away and
   takes the card from over the clock.
 - Downloads the recipe's picture (https only, at most 256 KB, 10 s a try; a lost connection, a timeout,
