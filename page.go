@@ -11,7 +11,7 @@ import (
 // with every change of the plan, so the page is drawn from it alone.
 type Cooking struct {
 	Title       string
-	Picture     string // an https address; empty for none
+	Picture     string // an http or https address; empty for none
 	Servings    int    // 0 when the plan names none
 	Base        int    // the recipe's own servings
 	Step        int    // the current step, from 1; 0 once every step is done

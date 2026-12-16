@@ -38,7 +38,7 @@ Mira talks to the add-on through Home Assistant, never directly:
   name bar) and its card through TECHO5's add-on API; keeps the screen awake for 30 minutes from
   each step and lets it sleep when cooking ends; 10 seconds after the end it puts the page away and
   takes the card from over the clock.
-- Downloads the recipe's picture (https only, at most 256 KB, 10 s a try; a lost connection, a timeout,
+- Downloads the recipe's picture (http or https, at most 256 KB, 10 s a try; a lost connection, a timeout,
   a 429 or a 5xx is tried again up to three times in all) and keeps it in memory only.
 - Reads nothing else: no microphone, no files, no Home Assistant entities. Listens on no port. Writes
   nothing to storage; its log goes to stdout.

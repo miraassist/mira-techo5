@@ -35,8 +35,8 @@ type fetchError struct {
 func (e *fetchError) Error() string { return e.err.Error() }
 func (e *fetchError) Unwrap() error { return e.err }
 
-// loader loads the recipe's picture: the device fetches pictures only from the LAN, and the recipe's
-// is on the internet.
+// loader loads the recipe's picture: the device fetches pictures only from the LAN, and chefkoch's
+// is on the internet; a Mealie's in the LAN is loaded the same way, over http.
 type loader struct {
 	client *http.Client
 	// sleep waits between tries; it ends early with ctx.
@@ -58,8 +58,10 @@ func sleepReal(ctx context.Context, d time.Duration) error {
 
 // load downloads url with retries; the error names the address, the tries and the last error.
 func (l loader) load(ctx context.Context, url string) ([]byte, error) {
-	if !strings.HasPrefix(url, "https://") {
-		return nil, errors.New("not an https address")
+	// http too: a household's Mealie mostly runs at an http address in the LAN (Mira's
+	// docs/spec/mealie-cooking.md, decision 4).
+	if !strings.HasPrefix(url, "https://") && !strings.HasPrefix(url, "http://") {
+		return nil, errors.New("not an http or https address")
 	}
 	wait := firstWait
 	for try := 1; ; try++ {

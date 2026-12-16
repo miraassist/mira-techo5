@@ -62,8 +62,21 @@ func TestPictureFatalErrorsAndTheBound(t *testing.T) {
 		}
 	}
 	var waits []time.Duration
-	if _, err := testLoader(&waits).load(context.Background(), "http://lan/p.jpg"); err == nil {
-		t.Error("an http address was loaded")
+	if _, err := testLoader(&waits).load(context.Background(), "file:///etc/passwd"); err == nil || len(waits) != 0 {
+		t.Errorf("an address neither http nor https: %v", err)
+	}
+}
+
+// An http address loads too, as a Mealie in the LAN gives one.
+func TestPictureOverHTTP(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Write([]byte("webp"))
+	}))
+	defer srv.Close()
+	var waits []time.Duration
+	b, err := testLoader(&waits).load(context.Background(), srv.URL+"/api/media/recipes/1/images/min-original.webp")
+	if err != nil || string(b) != "webp" {
+		t.Errorf("load = %q, %v", b, err)
 	}
 }
 
